@@ -3,15 +3,23 @@ import { getChunks } from "@/lib/mongodb";
 
 export async function POST(req: Request) {
   try {
-    const { question, mode } = await req.json();
+    const { question, mode, doc } = await req.json();
     if (!question?.trim()) {
       return Response.json({ error: "Question is required" }, { status: 400 });
     }
 
     const docs = await getChunks()
       .aggregate([
-        { $vectorSearch: { index: "vector_index", path: "embedding",
-            queryVector: await embed(question), numCandidates: 100, limit: 5 } },
+        {
+          $vectorSearch: {
+            index: "vector_index",
+            path: "embedding",
+            queryVector: await embed(question),
+            numCandidates: 100,
+            limit: 5,
+            ...(doc ? { filter: { source: doc } } : {}),
+          },
+        },
         { $project: { _id: 0, text: 1, source: 1, page: 1 } },
       ])
       .toArray();

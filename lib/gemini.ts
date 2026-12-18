@@ -34,3 +34,29 @@ export async function answer(question: string, context: string, mode = "short") 
   });
   return res.text ?? "No answer generated.";
 }
+
+export type QuizQuestion = {
+  question: string;
+  options: string[];
+  answer: number;
+  explanation: string;
+};
+
+export async function generateQuiz(context: string): Promise<QuizQuestion[]> {
+  const res = await ai.models.generateContent({
+    model: "gemini-3.6-flash",
+    contents: `Context:\n${context}`,
+    config: {
+      responseMimeType: "application/json",
+      systemInstruction:
+        "Create 5 multiple choice questions only from the context. " +
+        "Return only a JSON array. Each item must be " +
+        '{"question": string, "options": array of exactly 4 strings, ' +
+        '"answer": index 0-3 of the correct option, "explanation": one short sentence}.',
+    },
+  });
+  const text = (res.text ?? "[]").replace(/```json|```/g, "").trim();
+  const data = JSON.parse(text);
+  if (!Array.isArray(data)) throw new Error("Bad quiz format");
+  return data;
+}
