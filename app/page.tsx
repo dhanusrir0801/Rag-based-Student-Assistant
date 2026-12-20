@@ -157,16 +157,46 @@ export default function Home() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ question, mode, doc: selectedDoc }),
       });
-      const data = await res.json();
-      setMessages((m) => [
-        ...m,
-        { role: "Assistant", text: data.answer ?? data.error, sources: data.sources },
-      ]);
+
+      if (!res.ok || !res.body) {
+        const data = await res.json().catch(() => ({}));
+        setMessages((m) => [
+          ...m,
+          { role: "Assistant", text: data.error ?? "Something went wrong" },
+        ]);
+      } else {
+        const sources: string[] = JSON.parse(
+          decodeURIComponent(res.headers.get("X-Sources") ?? "[]")
+        );
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let text = "";
+        let added = false;
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          text += decoder.decode(value, { stream: true });
+          const current = text;
+          if (!added) {
+            added = true;
+            setMessages((m) => [...m, { role: "Assistant", text: current, sources }]);
+          } else {
+            setMessages((m) =>
+              m.map((x, i) => (i === m.length - 1 ? { ...x, text: current } : x))
+            );
+          }
+        }
+        if (!added) {
+          setMessages((m) => [...m, { role: "Assistant", text: "No answer generated.", sources }]);
+        }
+      }
     } catch {
       setMessages((m) => [...m, { role: "Assistant", text: "Network error. Try again." }]);
     }
     setLoading(false);
   }
+
+  const waiting = loading && messages[messages.length - 1]?.role === "You";
 
   return (
     <div className="app">
@@ -299,7 +329,7 @@ export default function Home() {
                   )}
                 </div>
               ))}
-              {loading && <div className="row bot"><div className="bubble">Thinking...</div></div>}
+              {waiting && <div className="row bot"><div className="bubble">Thinking...</div></div>}
               <div ref={endRef} />
             </div>
 

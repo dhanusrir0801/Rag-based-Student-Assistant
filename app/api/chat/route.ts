@@ -1,5 +1,7 @@
-import { answer, embed } from "@/lib/gemini";
+import { answerStream, embed } from "@/lib/gemini";
 import { getChunks } from "@/lib/mongodb";
+
+export const maxDuration = 60;
 
 export async function POST(req: Request) {
   try {
@@ -15,8 +17,8 @@ export async function POST(req: Request) {
             index: "vector_index",
             path: "embedding",
             queryVector: await embed(question),
-            numCandidates: 100,
-            limit: 5,
+            numCandidates: 50,
+            limit: 4,
             ...(doc ? { filter: { source: doc } } : {}),
           },
         },
@@ -26,7 +28,29 @@ export async function POST(req: Request) {
 
     const context = docs.map((d) => d.text).join("\n---\n");
     const sources = [...new Set(docs.map((d) => `${d.source} (page ${d.page})`))];
-    return Response.json({ answer: await answer(question, context, mode), sources });
+
+    const encoder = new TextEncoder();
+    const stream = new ReadableStream({
+      async start(controller) {
+        try {
+          for await (const piece of answerStream(question, context, mode)) {
+            controller.enqueue(encoder.encode(piece));
+          }
+        } catch (e) {
+          console.error(e);
+          controller.enqueue(encoder.encode("\n\nSomething went wrong. Please try again."));
+        }
+        controller.close();
+      },
+    });
+
+    return new Response(stream, {
+      headers: {
+        "Content-Type": "text/plain; charset=utf-8",
+        "Cache-Control": "no-cache",
+        "X-Sources": encodeURIComponent(JSON.stringify(sources)),
+      },
+    });
   } catch (e) {
     console.error(e);
     return Response.json({ error: "Something went wrong" }, { status: 500 });
