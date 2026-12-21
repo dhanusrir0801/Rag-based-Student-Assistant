@@ -2,9 +2,28 @@
 import { useEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import {
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Download,
+  FileText,
+  GraduationCap,
+  Lightbulb,
+  ListChecks,
+  MessageSquare,
+  Mic,
+  Pencil,
+  Plus,
+  Trash2,
+  Upload,
+} from "lucide-react";
 
 type Message = { role: "You" | "Assistant"; text: string; sources?: string[] };
 type Quiz = { question: string; options: string[]; answer: number; explanation: string };
+type ChatItem = { id: string; title: string };
 
 export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -23,6 +42,9 @@ export default function Home() {
   const [picked, setPicked] = useState<number[]>([]);
   const [submitted, setSubmitted] = useState(false);
   const [quizLoading, setQuizLoading] = useState(false);
+  const [sessionId, setSessionId] = useState("");
+  const [chatId, setChatId] = useState("");
+  const [chats, setChats] = useState<ChatItem[]>([]);
   const endRef = useRef<HTMLDivElement>(null);
 
   async function loadDocuments() {
@@ -35,13 +57,89 @@ export default function Home() {
     }
   }
 
+  async function loadChats(sid: string) {
+    try {
+      const res = await fetch(`/api/chats?sessionId=${encodeURIComponent(sid)}`);
+      const data = await res.json();
+      setChats(data.chats ?? []);
+    } catch {
+      /* history is optional, ignore errors */
+    }
+  }
+
   useEffect(() => {
+    let sid = "";
+    try {
+      sid = localStorage.getItem("sid") || "";
+      if (!sid) {
+        sid = crypto.randomUUID();
+        localStorage.setItem("sid", sid);
+      }
+    } catch {
+      sid = crypto.randomUUID();
+    }
+    setSessionId(sid);
     loadDocuments();
+    loadChats(sid);
   }, []);
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading]);
+
+  async function saveChat(id: string, msgs: Message[]) {
+    try {
+      await fetch("/api/chats", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          id,
+          sessionId,
+          title: msgs[0]?.text ?? "New chat",
+          messages: msgs,
+        }),
+      });
+      await loadChats(sessionId);
+    } catch {
+      /* ignore save errors */
+    }
+  }
+
+  async function openChat(id: string) {
+    try {
+      const res = await fetch(
+        `/api/chats?sessionId=${encodeURIComponent(sessionId)}&id=${encodeURIComponent(id)}`
+      );
+      const data = await res.json();
+      if (data.chat) {
+        setMessages(data.chat.messages);
+        setChatId(id);
+        setView("chat");
+        setEditIndex(null);
+        setInput("");
+      }
+    } catch {
+      setStatus("Could not open chat.");
+    }
+  }
+
+  function newChat() {
+    setMessages([]);
+    setChatId("");
+    setInput("");
+    setEditIndex(null);
+    setView("chat");
+  }
+
+  async function removeChat(id: string) {
+    if (!confirm("Delete this chat?")) return;
+    await fetch(
+      `/api/chats?id=${encodeURIComponent(id)}&sessionId=${encodeURIComponent(sessionId)}`,
+      { method: "DELETE" }
+    );
+    if (id === chatId) newChat();
+    await loadChats(sessionId);
+  }
 
   async function upload(e: React.ChangeEvent<HTMLInputElement>) {
     const picker = e.target;
@@ -146,11 +244,21 @@ export default function Home() {
     e.preventDefault();
     const question = input.trim();
     if (!question || loading) return;
+
+    let id = chatId;
+    if (!id) {
+      id = crypto.randomUUID();
+      setChatId(id);
+    }
+
     const history = editIndex === null ? messages : messages.slice(0, editIndex);
-    setMessages([...history, { role: "You", text: question }]);
+    const base: Message[] = [...history, { role: "You", text: question }];
+    setMessages(base);
     setInput("");
     setEditIndex(null);
     setLoading(true);
+
+    let final: Message[] | null = null;
     try {
       const res = await fetch("/api/chat", {
         method: "POST",
@@ -160,10 +268,7 @@ export default function Home() {
 
       if (!res.ok || !res.body) {
         const data = await res.json().catch(() => ({}));
-        setMessages((m) => [
-          ...m,
-          { role: "Assistant", text: data.error ?? "Something went wrong" },
-        ]);
+        setMessages([...base, { role: "Assistant", text: data.error ?? "Something went wrong" }]);
       } else {
         const sources: string[] = JSON.parse(
           decodeURIComponent(res.headers.get("X-Sources") ?? "[]")
@@ -171,29 +276,23 @@ export default function Home() {
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
         let text = "";
-        let added = false;
         while (true) {
           const { done, value } = await reader.read();
           if (done) break;
           text += decoder.decode(value, { stream: true });
-          const current = text;
-          if (!added) {
-            added = true;
-            setMessages((m) => [...m, { role: "Assistant", text: current, sources }]);
-          } else {
-            setMessages((m) =>
-              m.map((x, i) => (i === m.length - 1 ? { ...x, text: current } : x))
-            );
-          }
+          setMessages([...base, { role: "Assistant", text, sources }]);
         }
-        if (!added) {
-          setMessages((m) => [...m, { role: "Assistant", text: "No answer generated.", sources }]);
-        }
+        final = [
+          ...base,
+          { role: "Assistant", text: text || "No answer generated.", sources },
+        ];
+        setMessages(final);
       }
     } catch {
-      setMessages((m) => [...m, { role: "Assistant", text: "Network error. Try again." }]);
+      setMessages([...base, { role: "Assistant", text: "Network error. Try again." }]);
     }
     setLoading(false);
+    if (final) await saveChat(id, final);
   }
 
   const waiting = loading && messages[messages.length - 1]?.role === "You";
@@ -201,12 +300,41 @@ export default function Home() {
   return (
     <div className="app">
       <aside>
-        <h1>🎓 Student Assistant</h1>
+        <h1 className="brand">
+          <GraduationCap size={24} />
+          Student Assistant
+        </h1>
         <label className="upload">
-          + Upload PDF
+          <Upload size={18} />
+          Upload PDF
           <input type="file" accept=".pdf" onChange={upload} hidden />
         </label>
         <p className="status">{status}</p>
+
+        <button type="button" className="new-chat" onClick={newChat}>
+          <Plus size={16} />
+          New Chat
+        </button>
+        <p className="label">Chats</p>
+        <div className="chat-list">
+          {chats.length === 0 && <small>No saved chats yet.</small>}
+          {chats.map((c) => (
+            <div key={c.id} className={c.id === chatId ? "chat-item active" : "chat-item"}>
+              <button type="button" className="chat-title" onClick={() => openChat(c.id)}>
+                <MessageSquare size={15} />
+                <span>{c.title}</span>
+              </button>
+              <button
+                type="button"
+                className="icon-btn danger"
+                title="Delete chat"
+                onClick={() => removeChat(c.id)}
+              >
+                <Trash2 size={15} />
+              </button>
+            </div>
+          ))}
+        </div>
 
         <p className="label">Ask / Quiz from</p>
         <select
@@ -220,20 +348,29 @@ export default function Home() {
           ))}
         </select>
         <button type="button" className="quiz-btn" onClick={makeQuiz} disabled={quizLoading}>
-          {quizLoading ? "Creating..." : "📝 Generate Quiz"}
+          <ListChecks size={18} />
+          {quizLoading ? "Creating..." : "Generate Quiz"}
         </button>
 
         <button type="button" className="doc-head" onClick={() => setShowDocs(!showDocs)}>
           <span>Documents ({documents.length})</span>
-          <span>{showDocs ? "▲" : "▼"}</span>
+          {showDocs ? <ChevronUp size={18} /> : <ChevronDown size={18} />}
         </button>
         {showDocs && (
           <ul>
             {documents.map((d) => (
               <li key={d} className="doc">
-                <span>📄 {d}</span>
-                <button type="button" className="link" onClick={() => removeDocument(d)}>
-                  🗑️
+                <span className="doc-name">
+                  <FileText size={15} />
+                  <span>{d}</span>
+                </span>
+                <button
+                  type="button"
+                  className="icon-btn danger"
+                  title="Delete document"
+                  onClick={() => removeDocument(d)}
+                >
+                  <Trash2 size={15} />
                 </button>
               </li>
             ))}
@@ -246,8 +383,9 @@ export default function Home() {
           <div className="quiz">
             <div className="quiz-top">
               <h2>Quiz: {selectedDoc}</h2>
-              <button type="button" className="link" onClick={() => setView("chat")}>
-                ← Back to chat
+              <button type="button" className="icon-btn" onClick={() => setView("chat")}>
+                <ArrowLeft size={16} />
+                Back to chat
               </button>
             </div>
             {quiz.map((q, qi) => (
@@ -272,7 +410,12 @@ export default function Home() {
                     </button>
                   );
                 })}
-                {submitted && <small>💡 {q.explanation}</small>}
+                {submitted && (
+                  <small className="hint">
+                    <Lightbulb size={14} />
+                    {q.explanation}
+                  </small>
+                )}
               </div>
             ))}
             {!submitted ? (
@@ -308,10 +451,10 @@ export default function Home() {
                     {m.role === "Assistant" && (
                       <div className="actions">
                         <button type="button" title="Copy" onClick={() => copyAnswer(m.text, i)}>
-                          {copied === i ? "✅" : "📋"}
+                          {copied === i ? <Check size={15} /> : <Copy size={15} />}
                         </button>
                         <button type="button" title="Download" onClick={() => downloadAnswer(m.text)}>
-                          ⬇️
+                          <Download size={15} />
                         </button>
                       </div>
                     )}
@@ -323,8 +466,9 @@ export default function Home() {
                   </div>
                   {m.sources && <small>{m.sources.join(", ")}</small>}
                   {m.role === "You" && !loading && (
-                    <button type="button" className="link" onClick={() => startEdit(i)}>
-                      ✏️ Edit
+                    <button type="button" className="icon-btn" onClick={() => startEdit(i)}>
+                      <Pencil size={14} />
+                      Edit
                     </button>
                   )}
                 </div>
@@ -345,11 +489,16 @@ export default function Home() {
                 onChange={(e) => setInput(e.target.value)}
                 placeholder="Ask a question..."
               />
-              <button type="button" className="link" onClick={startVoice}>
-                {listening ? "🔴" : "🎤"}
+              <button
+                type="button"
+                className={listening ? "icon-btn mic recording" : "icon-btn mic"}
+                title="Speak your question"
+                onClick={startVoice}
+              >
+                <Mic size={20} />
               </button>
               {editIndex !== null && (
-                <button type="button" className="link" onClick={cancelEdit}>Cancel</button>
+                <button type="button" className="icon-btn" onClick={cancelEdit}>Cancel</button>
               )}
               <button className="send" disabled={loading}>
                 {editIndex === null ? "Send" : "Update"}

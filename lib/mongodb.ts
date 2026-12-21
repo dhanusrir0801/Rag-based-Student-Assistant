@@ -13,3 +13,15 @@ export function getClient() {
 export function getChunks() {
   return getClient().db("student_assistant").collection("chunks");
 }
+
+export type ChatDoc = {
+  _id: string;
+  sessionId: string;
+  title: string;
+  messages: { role: string; text: string; sources?: string[] }[];
+  updatedAt: Date;
+};
+
+export function getChats() {
+  return getClient().db("student_assistant").collection<ChatDoc>("chats");
+}
