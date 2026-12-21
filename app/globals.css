@@ -57,3 +57,34 @@ select { padding: 0 12px; border-radius: 999px; border: 1px solid #334155; backg
 .opt.wrong { border-color: #ef4444; background: #7f1d1d; }
 .big { padding: 14px 28px; }
 .score { text-align: center; }
+.new-chat { width: 100%; padding: 12px; margin-top: 4px; border-radius: 12px; background: #1e293b; color: #e2e8f0; font-weight: 600; border: 1px solid #334155; }
+.chat-list { max-height: 180px; overflow-y: auto; margin-bottom: 8px; }
+.chat-item { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 6px; margin-bottom: 6px; border-radius: 10px; background: #1e293b; }
+.chat-item.active { border: 1px solid #8b5cf6; }
+.chat-title { flex: 1; min-width: 0; text-align: left; background: none; color: #e2e8f0; font-size: 13px; padding: 6px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brand { display: flex; align-items: center; gap: 8px; }
+.upload { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.new-chat { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.quiz-btn { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.doc-head svg { color: #94a3b8; }
+
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: none; color: #a5b4fc; padding: 6px; border-radius: 8px; transition: background 0.15s, color 0.15s; }
+.icon-btn:hover { background: #1e293b; color: #c4b5fd; }
+.icon-btn.danger { color: #94a3b8; }
+.icon-btn.danger:hover { background: #3b1d2a; color: #f87171; }
+
+.chat-title { display: flex; align-items: center; gap: 8px; }
+.chat-title span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-title svg { flex-shrink: 0; color: #8b5cf6; }
+
+.doc-name { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.doc-name svg { flex-shrink: 0; color: #8b5cf6; }
+
+.actions button { display: inline-flex; align-items: center; justify-content: center; }
+.hint { display: flex; align-items: center; gap: 6px; margin-top: 8px; }
+.hint svg { color: #facc15; flex-shrink: 0; }
+
+.mic { width: 44px; height: 44px; border-radius: 999px; background: #1e293b; border: 1px solid #334155; }
+.mic.recording { background: #7f1d1d; border-color: #ef4444; color: #fecaca; animation: pulse 1s infinite; }
+@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+svg { stroke-width: 1.5; }
