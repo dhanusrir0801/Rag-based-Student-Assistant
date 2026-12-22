@@ -1,3 +1,4 @@
+import { auth } from "@/auth";
 import { answerStream, embed } from "@/lib/gemini";
 import { getChunks } from "@/lib/mongodb";
 
@@ -5,10 +6,18 @@ export const maxDuration = 60;
 
 export async function POST(req: Request) {
   try {
+    const session = await auth();
+    const me = session?.user?.email;
+    if (!me) return Response.json({ error: "Please sign in" }, { status: 401 });
+
     const { question, mode, doc } = await req.json();
     if (!question?.trim()) {
       return Response.json({ error: "Question is required" }, { status: 400 });
     }
+
+    const filter = doc
+      ? { $and: [{ owner: { $eq: me } }, { source: { $eq: doc } }] }
+      : { owner: { $eq: me } };
 
     const docs = await getChunks()
       .aggregate([
@@ -19,7 +28,7 @@ export async function POST(req: Request) {
             queryVector: await embed(question),
             numCandidates: 50,
             limit: 4,
-            ...(doc ? { filter: { source: doc } } : {}),
+            filter,
           },
         },
         { $project: { _id: 0, text: 1, source: 1, page: 1 } },

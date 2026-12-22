@@ -1,4 +1,5 @@
 import { extractText, getDocumentProxy } from "unpdf";
+import { auth } from "@/auth";
 import { embed } from "@/lib/gemini";
 import { getChunks } from "@/lib/mongodb";
 
@@ -8,11 +9,13 @@ const fail = (error: string, status = 400) => Response.json({ error }, { status 
 
 export async function POST(req: Request) {
   try {
-    const file = (await req.formData()).get("file");
-if (!(file instanceof File) || !file.name.toLowerCase().endsWith(".pdf")) {
-  return fail("Choose a PDF file");
-}
-if (file.size === 0) return fail("This file is empty");
+    const session = await auth();
+    const me = session?.user?.email;
+    if (!me) return fail("Please sign in", 401);
+
+    const file = (await req.formData()).get("file") as File | null;
+    if (!file || !file.name.toLowerCase().endsWith(".pdf")) return fail("Choose a PDF file");
+    if (file.size === 0) return fail("This file is empty");
     if (file.size > 4 * 1024 * 1024) return fail("File must be under 4 MB");
 
     const pdf = await getDocumentProxy(new Uint8Array(await file.arrayBuffer()));
@@ -32,12 +35,15 @@ if (file.size === 0) return fail("This file is empty");
     const docs = [];
     for (let i = 0; i < parts.length; i += 5) {
       const batch = parts.slice(i, i + 5).map(async (c) => ({
-        ...c, source: file.name, embedding: await embed(c.text),
+        ...c,
+        source: file.name,
+        owner: me,
+        embedding: await embed(c.text),
       }));
       docs.push(...(await Promise.all(batch)));
     }
 
-    await getChunks().deleteMany({ source: file.name });
+    await getChunks().deleteMany({ source: file.name, owner: me });
     await getChunks().insertMany(docs);
     return Response.json({ name: file.name, chunks: docs.length });
   } catch (e) {
