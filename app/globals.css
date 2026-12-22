@@ -88,3 +88,8 @@ select { padding: 0 12px; border-radius: 999px; border: 1px solid #334155; backg
 .mic.recording { background: #7f1d1d; border-color: #ef4444; color: #fecaca; animation: pulse 1s infinite; }
 @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
 svg { stroke-width: 1.5; }
+.login { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; padding: 24px; }
+.login p { color: #94a3b8; margin-bottom: 8px; }
+.user-box { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 10px; margin-bottom: 12px; border-radius: 10px; background: #1e293b; }
+.user-name { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 13px; color: #cbd5e1; }
+.user-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
